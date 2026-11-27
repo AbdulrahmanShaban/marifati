@@ -42,11 +42,11 @@ function render(d){
  var h='<section class="card prof"><div class="pic">'+(u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="">':esc(name.trim().charAt(0)))+'</div><div><h1>أهلًا '+esc(name)+' 👋</h1><small>'+esc(u.email||'')+'</small></div></section>';
  h+='<div class="grid"><section class="card"><h2>⚡ نقاط الخبرة</h2><div class="big">'+s.xp+' <small class="muted">XP</small></div><div class="muted">إجمالي ما جمعته من الدروس والألعاب</div></section>';
  h+='<section class="card"><h2>🎚 المستوى '+L.n+'</h2><div class="bar"><i style="width:'+L.pct+'%"></i></div><div class="muted">'+(s.xp-L.from)+' / '+(L.to-L.from)+' XP للمستوى '+(L.n+1)+' — باقي '+(L.to-s.xp)+' XP</div></section>';
- h+='<section class="card"><h2>📚 التقدم التعليمي</h2><div class="big">'+pct+'<small class="muted">%</small></div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="muted">'+s.done+' من '+total+' دروس مكتملة</div></section></div>';
+ var lessonPct=s.lessonPct||0,lp=d.progress['g2t1u2l2']||{},parts=Math.min(6,lp.lessonPagesCompleted||0);h+='<section class="card"><h2>📚 التقدم التعليمي</h2><div class="big">'+lessonPct+'<small class="muted">%</small></div><div class="bar"><i style="width:'+lessonPct+'%"></i></div><div class="muted">أكملت '+parts+' من 6 أجزاء في درس تنسيق صفحات الويب</div><div class="muted" style="margin-top:6px">إنهاء كل جزء يرفع تقدمك تلقائيًا</div></section></div>';
  h+=roleCard(d)+clsUI(d);
  // متابعة التعلم
  var next=null,ll=d.user.lastLesson;
- if(ll&&ll.path){var c0=TData.CAT.filter(function(c){return c.path===ll.path})[0];next={t:ll.title,href:ll.path+(c0&&d.progress[c0.id]&&d.progress[c0.id].completed?'activity.html':'content.html'),tag:'آخر درس فتحته'}}
+ if(ll&&ll.path){var c0=TData.CAT.filter(function(c){return c.path===ll.path})[0];next={t:ll.title,href:ll.path+(c0&&d.progress[c0.id]&&(d.progress[c0.id].completed||d.progress[c0.id].lessonCompleted)?'activity.html':'content.html'+(d.progress[c0.id]&&d.progress[c0.id].lessonPage?'?part='+(d.progress[c0.id].lessonPage+1):'')),tag:'آخر درس فتحته'}}
  if(!next||(function(){var c=TData.CAT.filter(function(c){return c.path===ll.path})[0];return c&&d.progress[c.id]&&d.progress[c.id].completed})()){var n=TData.CAT.filter(function(c){return!(d.progress[c.id]&&d.progress[c.id].completed)})[0];if(n)next={t:n.title,href:n.path+'content.html',tag:'الدرس المقترح'}}
  h+='<section class="card"><h2>▶ متابعة التعلم</h2>'+(next?'<p class="muted" style="margin:0 0 10px">'+next.tag+': <b style="color:var(--text)">'+esc(next.t)+'</b></p><a class="btn" href="'+next.href+'">كمّل من حيث وقفت ←</a>':'<div class="empty">🎉 أكملت كل الدروس المتاحة. ممتاز!</div>')+'</section>';
  // إنجازات

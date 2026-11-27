@@ -13,3 +13,8 @@
 
 ## 3) النشر
 ارفع كل ملفات المجلد (جديد: dashboard.html, techora-config.js, firestore.rules, apps-script/, assets/theme.js, assets/data.js).
+
+
+## تحديث تقدم أجزاء الدرس
+
+بعد تحديث ملفات معرفتي، انشر ملف `firestore.rules` المعدّل من Firebase Console (Firestore Database → Rules) حتى يتمكن الطالب من حفظ تقدم أجزاء الدرس في مجموعة `lessonProgress`. هذه المجموعة منفصلة عن نتائج اللعبة، وتسمح للطالب بقراءة/تحديث تقدم حسابه فقط، بينما يستطيع مدرس الفصل قراءة التقدم وفق صلاحيات الفصل الحالية.

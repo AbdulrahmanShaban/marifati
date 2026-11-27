@@ -58,6 +58,17 @@ service cloud.firestore {
         && (!(request.resource.data.diff(resource.data).affectedKeys().hasAny(['classIds','teacherIds'])) || validMembership(uid));
       allow delete: if false;
 
+      // تقدم أجزاء الدرس منفصل عن نتائج اللعبة حتى لا تتعارض قواعد النقاط.
+      match /lessonProgress/{lessonId} {
+        allow read: if canRead(uid);
+        allow create: if isOwner(uid) && lessonOk(lessonId) && validLessonProgress(request.resource.data, lessonId)
+          && request.resource.data.lessonUpdatedAt == request.time;
+        allow update: if isOwner(uid) && lessonOk(lessonId) && validLessonProgress(request.resource.data, lessonId)
+          && request.resource.data.lessonUpdatedAt == request.time
+          && request.resource.data.lessonPagesCompleted >= resource.data.lessonPagesCompleted;
+        allow delete: if false;
+      }
+
       match /progress/{lessonId} {
         allow read: if canRead(uid);
         allow create: if isOwner(uid) && lessonOk(lessonId) && validProgress(request.resource.data, lessonId)
@@ -110,6 +121,17 @@ service cloud.firestore {
           && request.resource.data.earnedAt == request.time;
         allow update, delete: if false;
       }
+    }
+
+    function validLessonProgress(d, lessonId) {
+      return d.keys().hasOnly(['lessonId','lessonPage','lessonPagesTotal','lessonPagesCompleted','lessonPct','lessonCompleted','lessonUpdatedAt','lessonTitle'])
+        && d.lessonId == lessonId
+        && d.lessonTitle is string && d.lessonTitle.size() <= 80
+        && d.lessonPagesTotal is int && d.lessonPagesTotal == 6
+        && d.lessonPagesCompleted is int && d.lessonPagesCompleted >= 0 && d.lessonPagesCompleted <= d.lessonPagesTotal
+        && d.lessonPage == d.lessonPagesCompleted
+        && d.lessonPct == math.round(d.lessonPagesCompleted * 100.0 / d.lessonPagesTotal)
+        && d.lessonCompleted is bool && d.lessonCompleted == (d.lessonPagesCompleted == d.lessonPagesTotal);
     }
 
     function validProgress(d, lessonId) {

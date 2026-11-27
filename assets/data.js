@@ -49,8 +49,8 @@ var D=window.TData={CAT:CAT,BADGES:BADGES,level:lvl,stars:stars,
  myClasses:function(){var d=DB(),u=TA.auth.currentUser;return d.collection('classes').where('teacherUid','==',u.uid).get().then(function(q){var a=[];q.forEach(function(x){var v=x.data();v.id=x.id;a.push(v)});a.sort(function(x,y){return(x.name||'').localeCompare(y.name||'','ar')});return a})},
  _ms:function(t){return t&&t.toMillis?t.toMillis():t&&t.toDate?t.toDate().getTime():0},
  loadStudent:function(uid){var d=DB(),r=d.collection('users').doc(uid);
-  return Promise.all([r.get(),r.collection('progress').get(),r.collection('quizResults').orderBy('at','desc').limit(300).get(),r.collection('activity').orderBy('at','desc').limit(30).get()]).then(function(a){
-   var P={};a[1].forEach(function(x){P[x.id]=x.data()});var res=a[2].docs.map(function(x){var v=x.data();v.at=D._ms(v.at);return v}),act=a[3].docs.map(function(x){var v=x.data();v.at=D._ms(v.at);return v}),u=a[0].exists?a[0].data():{};
+  return Promise.all([r.get(),r.collection('progress').get(),r.collection('lessonProgress').get(),r.collection('quizResults').orderBy('at','desc').limit(300).get(),r.collection('activity').orderBy('at','desc').limit(30).get()]).then(function(a){
+   var P={};a[1].forEach(function(x){P[x.id]=x.data()});a[2].forEach(function(x){var v=x.data();P[x.id]=Object.assign({},P[x.id]||{},v)});var res=a[3].docs.map(function(x){var v=x.data();v.at=D._ms(v.at);return v}),act=a[4].docs.map(function(x){var v=x.data();v.at=D._ms(v.at);return v}),u=a[0].exists?a[0].data():{};
    return{uid:uid,profile:u,progress:P,results:res,activity:act}})},
  loadRoster:function(){var d=DB();return D.myClasses().then(function(cls){
   return Promise.all(cls.map(function(c){return d.collection('classes').doc(c.id).collection('members').get().then(function(q){var m=[];q.forEach(function(x){var v=x.data();v.uid=x.id;m.push(v)});c.members=m;return c})})).then(function(cls2){
@@ -59,6 +59,8 @@ var D=window.TData={CAT:CAT,BADGES:BADGES,level:lvl,stars:stars,
  saveTheme:function(n){var r=U();if(r)r.set({theme:n},{merge:true}).catch(function(e){console.warn('theme',e)})},
  touch:function(path,title){var r=U();if(!r)return;var k='tl_'+path;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1)}catch(e){}
   r.set({lastLesson:{path:path,title:String(title).slice(0,80)}},{merge:true}).catch(function(){})},
+ /* ---- حفظ تقدم أجزاء الدرس ---- */
+ saveLessonProgress:function(id,page,total,completed){var r=U(),c=D.find(id);if(!r||!c)return Promise.resolve(false);total=Math.max(1,Number(total)||6);page=Math.max(0,Math.min(Number(page)||0,total));var pr=r.collection('lessonProgress').doc(id);return pr.get().then(function(s){var old=s.exists?s.data():{},done=Math.max(page,old.lessonPagesCompleted||0),isDone=!!completed||!!old.lessonCompleted; if(isDone)done=total;return pr.set({lessonId:id,lessonPage:done,lessonPagesTotal:total,lessonPagesCompleted:done,lessonPct:Math.round(done*100/total),lessonCompleted:isDone,lessonUpdatedAt:TS(),lessonTitle:c.title},{merge:true}).then(function(){return r.set({lastLesson:{path:c.path,title:c.title,lessonPage:done,lessonPct:Math.round(done*100/total)}},{merge:true})}).then(function(){return true})}).catch(function(e){console.warn('lesson progress',e);return false})},
  /* ---- حفظ نتيجة لعبة/اختبار ---- */
  saveGame:function(g){var r=U(),c=D.find(g.id);if(!r||!c||!g.total)return Promise.resolve(null);
   var right=Math.max(0,Math.min(g.right,g.total)),total=g.total,st=stars(right,total),gameXp=right*2+st*10,bonus=right*100>=total*60?50:0,done=bonus>0,
@@ -78,10 +80,10 @@ var D=window.TData={CAT:CAT,BADGES:BADGES,level:lvl,stars:stars,
   }).catch(function(e){console.warn('saveGame',e);return null})},
  /* ---- تحميل كل بيانات الطالب ---- */
  load:function(){var r=U();if(!r)return Promise.reject(new Error('no-user'));
-  return Promise.all([r.get(),r.collection('progress').get(),r.collection('quizResults').orderBy('at','desc').limit(30).get(),r.collection('activity').orderBy('at','desc').limit(15).get(),r.collection('achievements').get()]).then(function(a){
-   var P={},xp=0,done=0,s3=0,g1=0,g2=0;a[1].forEach(function(d){var v=d.data();P[d.id]=v;xp+=(v.gameXp||0)+(v.bonusXp||0);if(v.completed){done++;if(d.id.indexOf('g1')===0)g1++;else g2++}if(v.stars===3)s3++});
-   var A={};a[4].forEach(function(d){A[d.id]=d.data()});
-   return{user:a[0].exists?a[0].data():{},progress:P,results:a[2].docs.map(function(d){return d.data()}),activity:a[3].docs.map(function(d){return d.data()}),ach:A,stats:{xp:xp,done:done,stars3:s3,g1:g1,g2:g2}}})},
+  return Promise.all([r.get(),r.collection('progress').get(),r.collection('lessonProgress').get(),r.collection('quizResults').orderBy('at','desc').limit(30).get(),r.collection('activity').orderBy('at','desc').limit(15).get(),r.collection('achievements').get()]).then(function(a){
+   var P={},xp=0,done=0,s3=0,g1=0,g2=0,lessonPct=0,lessonParts=0,lessonTotal=0;a[1].forEach(function(d){var v=d.data();P[d.id]=v;xp+=(v.gameXp||0)+(v.bonusXp||0);if(v.completed){done++;if(d.id.indexOf('g1')===0)g1++;else g2++}if(v.stars===3)s3++});a[2].forEach(function(d){var v=d.data();P[d.id]=Object.assign({},P[d.id]||{},v)});CAT.forEach(function(c){var v=P[c.id]||{},tot=v.lessonPagesTotal||6,pc=v.lessonPct||(v.lessonCompleted?100:0);lessonPct+=pc;lessonParts+=Math.min(tot,v.lessonPagesCompleted||0);lessonTotal+=tot});lessonPct=CAT.length?Math.round(lessonPct/CAT.length):0;
+   var A={};a[5].forEach(function(d){A[d.id]=d.data()});
+   return{user:a[0].exists?a[0].data():{},progress:P,results:a[3].docs.map(function(d){return d.data()}),activity:a[4].docs.map(function(d){return d.data()}),ach:A,stats:{xp:xp,done:done,stars3:s3,g1:g1,g2:g2,lessonPct:lessonPct,lessonParts:lessonParts,lessonTotal:lessonTotal}}})},
  syncBadges:function(){var r=U();if(!r)return Promise.resolve([]);
   return D.load().then(function(d){var add=[];BADGES.forEach(function(b){if(!d.ach[b.id]&&b.ok(d.stats))add.push(b)});
    return Promise.all(add.map(function(b){return r.collection('achievements').doc(b.id).set({id:b.id,earnedAt:TS(),source:'auto'}).then(function(){return b}).catch(function(){return null})}))}).then(function(l){
