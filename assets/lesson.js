@@ -44,23 +44,161 @@ window.TLesson={render:function(c){
    selectionBar=document.createElement('div');selectionBar.className='selected-text-actions';selectionBar.hidden=true;selectionBar.innerHTML='<span class="selected-text-label">النص المحدد جاهز</span><button type="button" class="selected-speak"><i class="fa-solid fa-volume-high" aria-hidden="true"></i> استمع للنص المحدد</button><button type="button" class="selected-stop" hidden><i class="fa-solid fa-stop" aria-hidden="true"></i> إيقاف</button><button type="button" class="selected-clear" aria-label="إلغاء التحديد"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>';document.body.appendChild(selectionBar);
    var speakBtn=selectionBar.querySelector('.selected-speak'),stopBtn=selectionBar.querySelector('.selected-stop'),label=selectionBar.querySelector('.selected-text-label');
    function getSelected(){var sel=window.getSelection();if(sel&&sel.rangeCount&&sel.toString().trim()){var range=sel.getRangeAt(0),node=range.commonAncestorContainer,el=node.nodeType===1?node:node.parentElement;if(el&&m.contains(el)){selectedText=sel.toString().replace(/\s+/g,' ').trim().slice(0,1800)}}return selectedText}
-   function updateSelection(){var txt=selectionMode?getSelected():'';selectionBar.hidden=!txt;if(txt)label.textContent='تم تحديد النص — '+txt.length+' حرفًا';}
-   selectMode.onclick=function(){selectionMode=!selectionMode;m.classList.toggle('selection-reading',selectionMode);selectMode.setAttribute('aria-pressed',selectionMode?'true':'false');selectMode.classList.toggle('selection-active',selectionMode);selectMode.innerHTML=selectionMode?'<i class="fa-solid fa-highlighter" aria-hidden="true"></i> إيقاف التحديد':'<i class="fa-solid fa-highlighter" aria-hidden="true"></i> تحديد النص';selectionHint.hidden=!selectionMode;selectionBar.hidden=true;if(!selectionMode){selectedText='';window.getSelection().removeAllRanges();if(window.speechSynthesis)window.speechSynthesis.cancel();stopBtn.hidden=true;speakBtn.hidden=false}};
+   function updateSelection(){var txt=selectionMode?getSelected():'';selectionBar.hidden=!txt;if(txt&&!speechBusy)label.textContent='تم تحديد النص — '+txt.length+' حرفًا';}
+   selectMode.onclick=function(){selectionMode=!selectionMode;m.classList.toggle('selection-reading',selectionMode);selectMode.setAttribute('aria-pressed',selectionMode?'true':'false');selectMode.classList.toggle('selection-active',selectionMode);selectMode.innerHTML=selectionMode?'<i class="fa-solid fa-highlighter" aria-hidden="true"></i> إيقاف التحديد':'<i class="fa-solid fa-highlighter" aria-hidden="true"></i> تحديد النص';selectionHint.hidden=!selectionMode;selectionBar.hidden=true;if(!selectionMode){selectedText='';window.getSelection().removeAllRanges();stopSpeaking()}};
    document.addEventListener('selectionchange',updateSelection);
    document.addEventListener('mouseup',updateSelection);document.addEventListener('touchend',function(){setTimeout(updateSelection,80)});
-   var speechToken=0;
-   function splitByLanguage(txt){var tokens=txt.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+|[A-Za-z]+(?:['’][A-Za-z]+)*|[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FFA-Za-z]+/g)||[txt],out=[],current=null;tokens.forEach(function(t){var lang=/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(t)?'ar':(/[A-Za-z]/.test(t)?'en':(current||'ar'));if(current&&lang!==current){out.push({lang:current,text:''})}if(!out.length||out[out.length-1].lang!==lang)out.push({lang:lang,text:''});out[out.length-1].text+=t;current=lang});return out.filter(function(x){return x.text.trim()})}
-   function chooseVoice(voices,lang){var exact=lang==='ar'?voices.filter(function(v){return /^ar([-_]|$)/i.test(v.lang)}):voices.filter(function(v){return /^en([-_]|$)/i.test(v.lang)});if(lang==='ar')return exact.find(function(v){return /^ar[-_]EG/i.test(v.lang)})||exact.find(function(v){return /egypt|egyptian/i.test(v.name)})||exact[0]||null;return exact.find(function(v){return /^en[-_]US/i.test(v.lang)})||exact[0]||null}
-   speakBtn.onclick=function(){var txt=selectedText||getSelected();if(!txt){selectionHint.hidden=false;selectionHint.textContent='حدّد النص أولًا، ثم اضغط «استمع للنص المحدد».';return}if(!('speechSynthesis'in window)||!window.SpeechSynthesisUtterance){label.textContent='ميزة الصوت غير مدعومة في هذا المتصفح';return}var chunks=splitByLanguage(txt),voices=window.speechSynthesis.getVoices(),needsArabic=chunks.some(function(x){return x.lang==='ar'}),arabicVoice=chooseVoice(voices,'ar');if(needsArabic&&!arabicVoice){label.textContent='الجهاز لا يحتوي على صوت عربي مُثبّت. فعّل أو نزّل صوت العربية من إعدادات تحويل النص إلى كلام بالجهاز، ثم أعد المحاولة.';return}var token=++speechToken;window.speechSynthesis.cancel();speakBtn.hidden=true;stopBtn.hidden=false;label.textContent='جاري قراءة النص المحدد باللغة المناسبة…';var i=0;function next(){if(token!==speechToken)return;if(i>=chunks.length){stopBtn.hidden=true;speakBtn.hidden=false;label.textContent='انتهت قراءة النص المحدد';return}var chunk=chunks[i++],u=new SpeechSynthesisUtterance(chunk.text),voice=chooseVoice(voices,chunk.lang);u.lang=chunk.lang==='ar'?'ar-EG':(voice?voice.lang:'en-US');if(voice)u.voice=voice;u.rate=chunk.lang==='ar'?.88:.94;u.onend=next;u.onerror=function(){if(token!==speechToken)return;stopBtn.hidden=true;speakBtn.hidden=false;label.textContent='تعذّر تشغيل الصوت. تأكد من أصوات اللغات في إعدادات الجهاز.'};window.speechSynthesis.speak(u)}next()};
-   stopBtn.onclick=function(){speechToken++;window.speechSynthesis.cancel();stopBtn.hidden=true;speakBtn.hidden=false;label.textContent='تم إيقاف القراءة'};
-   selectionBar.querySelector('.selected-clear').onclick=function(){selectedText='';window.getSelection().removeAllRanges();selectionBar.hidden=true;selectionHint.hidden=true;label.textContent='حدّد نصًا من الدرس';};
+    // ===== القراءة الصوتية: عربي + إنجليزي معًا حسب لغة كل جزء من النص =====
+    var speechToken=0,speechBusy=false,speechKeep=[],voiceCache=[];
+    var LANG_TAG={ar:'ar-EG',en:'en-US'},RATE={ar:.9,en:.95};
+    var AR_CH='\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF';
+    var AR_RUN=new RegExp('['+AR_CH+']+'),HAS_WORD=new RegExp('[A-Za-z0-9'+AR_CH+']'),
+        TOKENS=new RegExp('['+AR_CH+']+|[A-Za-z]+(?:[\'’][A-Za-z]+)*|[^'+AR_CH+'A-Za-z]+','g');
+
+    // المتصفحات (Chrome خصوصًا) بترجّع قائمة أصوات فاضية في أول طلب وبتحمّلها بعد لحظات،
+    // فبنستنى حدث voiceschanged (أو نعيد السؤال) بدل ما نفترض إن الجهاز مفيهوش صوت عربي.
+    function loadVoices(maxMs){return new Promise(function(resolve){
+      var s=window.speechSynthesis,done=false,iv=0,to=0;
+      function finish(){if(done)return;done=true;clearInterval(iv);clearTimeout(to);try{s.removeEventListener('voiceschanged',check)}catch(e){}voiceCache=s.getVoices()||[];resolve(voiceCache)}
+      function check(){var v=s.getVoices();if(v&&v.length)finish()}
+      try{s.addEventListener('voiceschanged',check)}catch(e){}
+      check();if(done)return;
+      iv=setInterval(check,120);to=setTimeout(finish,maxMs||2500)})}
+
+    function normLang(l){return String(l||'').replace('_','-').toLowerCase()}
+    function scoreVoice(v,lang){
+      var l=normLang(v.lang),n=String(v.name||''),s=0;
+      if(lang==='ar'){
+        if(/^(ar|ara)(-|$)/.test(l)){s=50;if(l==='ar-eg')s+=60;else if(l==='ar-sa')s+=30}
+        else if(/arab|عرب/i.test(n))s=40;
+        else return -1}
+      else{
+        if(/^(en|eng)(-|$)/.test(l)){s=50;if(l==='en-us')s+=40;else if(l==='en-gb')s+=25}
+        else return -1}
+      if(/natural|neural|online|enhanced|premium/i.test(n))s+=15;
+      if(/google/i.test(n))s+=5;
+      return s}
+    function pickVoice(voices,lang){var best=null,bs=-1;voices.forEach(function(v){var s=scoreVoice(v,lang);if(s>bs){bs=s;best=v}});return best}
+
+    // تنظيف النص: إزالة الرموز والإيموجي اللي بتتقرا بشكل غريب أو بتقطع الجملة
+    function cleanForSpeech(t){return String(t||'')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}️‍]/gu,' ')
+      .replace(/[ـ‎‏‪-‮]/g,'')
+      .replace(/[<>{}\[\]"“”«»`~^|\\=*_#\/]/g,' ')
+      .replace(/\s+/g,' ').trim()}
+
+    // يقسم النص إلى مقاطع متتالية: كل مقطع عربي أو إنجليزي. الأرقام والعلامات بتتبع اللغة اللي قبلها.
+    function splitByLanguage(txt){
+      var tokens=txt.match(TOKENS)||[],out=[],cur=null,lead='';
+      tokens.forEach(function(t){
+        var lang=AR_RUN.test(t)?'ar':(/[A-Za-z]/.test(t)?'en':null);
+        if(!lang){if(cur)out[out.length-1].text+=t;else lead+=t;return}
+        if(lang!==cur){out.push({lang:lang,text:lead});lead='';cur=lang}
+        out[out.length-1].text+=t});
+      if(!out.length&&lead)out.push({lang:'ar',text:lead});
+      return out.filter(function(x){return HAS_WORD.test(x.text)})}
+
+    // تقطيع المقاطع الطويلة عند علامات الوقف (المتصفحات بتقطع الجمل الطويلة بعد حوالي 15 ثانية)
+    function chunkText(t,max){
+      var out=[],s=t.trim();
+      while(s.length>max){
+        var win=s.slice(0,max),m=win.match(/[\s\S]*[.!?؟…؛;]\s/),cut;
+        if(m)cut=m[0].length;else{m=win.match(/[\s\S]*[,،:]\s/);if(m)cut=m[0].length;else{cut=win.lastIndexOf(' ');if(cut<20)cut=max}}
+        out.push(s.slice(0,cut).trim());s=s.slice(cut).trim()}
+      if(s)out.push(s);
+      return out.filter(function(x){return HAS_WORD.test(x)})}
+    function buildQueue(txt){var q=[];splitByLanguage(cleanForSpeech(txt)).forEach(function(sg){chunkText(sg.text,170).forEach(function(c){q.push({lang:sg.lang,text:c})})});return q}
+
+    function noArabicHelp(){var ua=navigator.userAgent||'';
+      if(/android/i.test(ua))return 'لا يوجد صوت عربي على هذا الجهاز. من إعدادات أندرويد: إدارة عامة ← تحويل النص إلى كلام ← محرك Google ← تثبيت بيانات الصوت ← العربية، ثم أعد المحاولة.';
+      if(/iphone|ipad|ipod/i.test(ua))return 'لا يوجد صوت عربي على هذا الجهاز. من الإعدادات ← تسهيلات الاستخدام ← المحتوى المنطوق ← الأصوات ← العربية، ثم نزّل صوتًا وأعد المحاولة.';
+      return 'لا يوجد صوت عربي على هذا الجهاز/المتصفح. جرّب متصفح Microsoft Edge (فيه أصوات عربية جاهزة)، أو ثبّت الحزمة الصوتية العربية من إعدادات ويندوز ← الوقت واللغة ← اللغة ← العربية ← الكلام.'}
+    function shortName(v){return v?String(v.name).replace(/^(Microsoft|Google)\s+/i,'').replace(/\s+-\s+.*$/,''):'افتراضي'}
+    function resetSpeechUI(msg){speechBusy=false;stopBtn.hidden=true;speakBtn.hidden=false;if(msg)label.textContent=msg}
+    function stopSpeaking(msg){speechToken++;try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}resetSpeechUI(msg)}
+
+    // تشغيل مقطع واحد، مع حماية من حالات المتصفح اللي بتبلع الطلب أو ما بتبعتش onend
+    function speakOne(item,ok,fail){
+      var s=window.speechSynthesis,u=new SpeechSynthesisUtterance(item.text),finished=false,started=false,w1=0,w2=0;
+      speechKeep.push(u);if(speechKeep.length>8)speechKeep.shift(); // منع Chrome من حذف الـ utterance قبل ما يخلّص
+      u.lang=item.voice&&item.voice.lang?String(item.voice.lang).replace('_','-'):LANG_TAG[item.lang];
+      if(item.voice)u.voice=item.voice;
+      u.rate=RATE[item.lang];
+      function done(good,err){if(finished)return;finished=true;clearTimeout(w1);clearTimeout(w2);good?ok():fail(err)}
+      u.onstart=function(){started=true;clearTimeout(w1)};
+      u.onend=function(){done(true)};
+      u.onerror=function(e){var er=e&&e.error;if(er==='canceled'||er==='interrupted'){finished=true;clearTimeout(w1);clearTimeout(w2);return}done(false,er||'error')};
+      w1=setTimeout(function(){if(!started&&!s.speaking)done(false,'no-start')},6000);
+      w2=setTimeout(function(){done(true)},Math.max(8000,item.text.length*200/u.rate+5000));
+      s.speak(u)}
+
+    function playQueue(queue,token){
+      var i=0;
+      function next(){
+        if(token!==speechToken)return;
+        if(i>=queue.length){resetSpeechUI('انتهت قراءة النص المحدد');return}
+        var item=queue[i++];
+        speakOne(item,next,function(err){
+          if(token!==speechToken)return;
+          try{window.speechSynthesis.cancel()}catch(e){}
+          speechToken++;
+          console.warn('speech failed',err,item);
+          if(err==='not-allowed')resetSpeechUI('المتصفح منع تشغيل الصوت. اضغط «استمع للنص المحدد» مرة أخرى.');
+          else if(item.lang==='ar')resetSpeechUI(noArabicHelp());
+          else resetSpeechUI('تعذّر تشغيل الصوت الإنجليزي. تأكد من أصوات اللغات في إعدادات الجهاز.')})}
+      next()}
+
+    // نبدأ تحميل الأصوات من أول ما الصفحة تفتح، عشان تكون جاهزة وقت الضغط
+    if(window.speechSynthesis)loadVoices(6000);
+    window.addEventListener('pagehide',function(){try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}});
+
+    speakBtn.onclick=function(){
+      var txt=selectedText||getSelected();
+      if(!txt){selectionHint.hidden=false;selectionHint.textContent='حدّد النص أولًا، ثم اضغط «استمع للنص المحدد».';return}
+      if(!('speechSynthesis'in window)||!window.SpeechSynthesisUtterance){label.textContent='ميزة الصوت غير مدعومة في هذا المتصفح. جرّب Chrome أو Edge أو Safari.';return}
+      var queue=buildQueue(txt);
+      if(!queue.length){label.textContent='لا يوجد نص قابل للقراءة في التحديد.';return}
+      var token=++speechToken;speechBusy=true;speakBtn.hidden=true;stopBtn.hidden=false;label.textContent='جاري تجهيز الصوت…';
+      try{window.speechSynthesis.cancel();if(window.speechSynthesis.paused)window.speechSynthesis.resume()}catch(e){}
+      loadVoices(2500).then(function(voices){
+        if(token!==speechToken)return;
+        var arV=pickVoice(voices,'ar'),enV=pickVoice(voices,'en'),needsAr=queue.some(function(x){return x.lang==='ar'}),needsEn=queue.some(function(x){return x.lang==='en'});
+        // القائمة اتحمّلت وفيها أصوات لكن مفيهاش عربي: نوضّح للمستخدم بدل ما نقرأ العربي بصوت غلط
+        if(voices.length&&needsAr&&!arV){resetSpeechUI(noArabicHelp());return}
+        queue.forEach(function(x){x.voice=x.lang==='ar'?arV:enV});
+        var parts=[];if(needsAr)parts.push('العربية: '+shortName(arV));if(needsEn)parts.push('الإنجليزية: '+shortName(enV));
+        label.textContent='جاري القراءة — '+parts.join(' • ');
+        setTimeout(function(){if(token===speechToken)playQueue(queue,token)},80) // Chrome أحيانًا بيتجاهل speak() لو جه فورًا بعد cancel()
+      })};
+    stopBtn.onclick=function(){stopSpeaking('تم إيقاف القراءة')};
+   selectionBar.querySelector('.selected-clear').onclick=function(){stopSpeaking();selectedText='';window.getSelection().removeAllRanges();selectionBar.hidden=true;selectionHint.hidden=true;label.textContent='حدّد نصًا من الدرس';};
  }
 
  var pager=m.querySelector('.pager-next');if(pager)pager.onclick=function(){pager.disabled=true;Promise.resolve(savePart(page+1)).then(function(ok){if(ok===false&&window.TData&&TData.toast)TData.toast('تعذّر حفظ التقدم الآن');location.href='?part='+(page+2)})};
  var prev=m.querySelector('.pager-prev');if(prev&&page>0)prev.href='?part='+page;
- function savePart(n,done){if(window.TData&&TData.saveLessonProgress&&c.key)return TData.saveLessonProgress(c.key,n,totalPages,!!done);return Promise.resolve(false)}
+function savePart(n,done){var pid=c.lessonId||c.key;if(window.TData&&TData.saveLessonProgress&&pid)return TData.saveLessonProgress(pid,n,totalPages,!!done);return Promise.resolve(false)}
  
- var finish=m.querySelector('.finish-lesson');if(finish)finish.onclick=function(){if(finish.disabled)return;finish.disabled=true;finish.innerHTML='<i class=\"fa-solid fa-spinner fa-spin\" aria-hidden=\"true\"></i> جارٍ إنهاء الدرس…';var note=m.querySelector('.finish-note');if(note)note.textContent='جارٍ حفظ إكمال الدرس في لوحة التحكم…';Promise.resolve().then(function(){return savePart(totalPages,true)}).then(function(ok){if(ok!==true){finish.disabled=false;finish.innerHTML='<i class=\"fa-solid fa-rotate\" aria-hidden=\"true\"></i> إعادة محاولة إنهاء الدرس';if(note)note.textContent='لم يتم تأكيد الحفظ. تأكد من تسجيل الدخول والإنترنت، ثم اضغط إعادة المحاولة.';return}finish.hidden=true;var gl=m.querySelector('.game-link');if(gl)gl.hidden=false;if(note)note.textContent='أحسنت! تم حفظ إكمال الدرس في لوحة التحكم. يمكنك الآن الانتقال إلى اللعبة.';if(window.TData&&TData.toast)TData.toast('تم إكمال الدرس بنجاح')}).catch(function(e){console.warn('finish lesson failed',e);finish.disabled=false;finish.innerHTML='<i class=\"fa-solid fa-rotate\" aria-hidden=\"true\"></i> إعادة محاولة إنهاء الدرس';if(note)note.textContent='حدث خطأ أثناء الحفظ. اضغط إعادة المحاولة بعد التأكد من اتصال الإنترنت.'})};
+ var finish=m.querySelector('.finish-lesson');
+ if(finish)finish.onclick=function(){
+  if(finish.disabled)return;
+  var note=m.querySelector('.finish-note'),RETRY='<i class="fa-solid fa-rotate" aria-hidden="true"></i> إعادة محاولة إنهاء الدرس';
+  function failMsg(code){
+   if(code==='permission-denied')return 'تعذّر الحفظ بسبب صلاحيات الحساب. سجّل الخروج ثم الدخول مرة أخرى وأعد المحاولة، وإن تكرر الأمر أبلغ المعلّم.';
+   if(code==='timeout'||code==='unavailable'||!navigator.onLine)return 'تعذّر الاتصال بالإنترنت. تأكد من الاتصال ثم اضغط إعادة المحاولة.';
+   if(code==='no-user')return 'لم يتم تسجيل الدخول. سجّل الدخول ثم أعد المحاولة.';
+   if(code==='unknown-lesson')return 'تعذّر تحديد رقم الدرس. أبلغ المعلّم.';
+   return 'لم يتم تأكيد الحفظ. تأكد من تسجيل الدخول والإنترنت، ثم اضغط إعادة المحاولة.'}
+  function fail(code){finish.disabled=false;finish.innerHTML=RETRY;if(note)note.textContent=failMsg(code)}
+  finish.disabled=true;finish.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> جارٍ إنهاء الدرس…';
+  if(note)note.textContent='جارٍ حفظ إكمال الدرس في لوحة التحكم…';
+  var timer=new Promise(function(res){setTimeout(function(){res('timeout')},20000)});
+  Promise.race([Promise.resolve().then(function(){return savePart(totalPages,true)}),timer]).then(function(ok){
+   if(ok!==true){fail(ok==='timeout'?'timeout':((window.TData&&TData.lastSaveError&&TData.lastSaveError.code)||''));return}
+   finish.hidden=true;var gl=m.querySelector('.game-link');
+   if(gl){gl.hidden=false;try{gl.scrollIntoView({behavior:'smooth',block:'center'});gl.focus({preventScroll:true})}catch(e){}}
+   if(note)note.textContent='أحسنت! تم حفظ إكمال الدرس في لوحة التحكم. يمكنك الآن الانتقال إلى اللعبة.';
+   if(window.TData&&TData.toast)TData.toast('تم إكمال الدرس بنجاح')
+  }).catch(function(e){console.warn('finish lesson failed',e);fail('')})};
  m.querySelectorAll('.lab-size').forEach(function(inp){var out=inp.parentNode.querySelector('.lab-output');inp.oninput=function(){out.textContent=inp.value+'px'}});m.querySelectorAll('.lab-apply').forEach(function(b){b.onclick=function(){var d=b.closest('.final-lab'),col=d.querySelector('.lab-color').value,sz=d.querySelector('.lab-size').value;d.querySelector('.lab-preview').style.background=col;d.querySelector('.lab-title').style.fontSize=sz+'px';d.querySelector('.lab-feedback').textContent='رائع! طبّقت CSS على المعاينة: تغيّر لون الخلفية إلى '+col+' وحجم العنوان إلى '+sz+'px.'}});
 
  m.querySelectorAll('.flip').forEach(function(b){b.onclick=function(){b.classList.toggle('open')}});
